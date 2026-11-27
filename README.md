@@ -116,10 +116,10 @@ Then open `http://localhost:8080` in Chrome, Edge, or another modern browser. Yo
 | `app.js` | IndexedDB & Folder storage, capture modes, Mode 3 helper ZIP generator, canvas annotation engine, OCR, and native HTML/DOCX/PPTX/Markdown/ZIP exporters |
 | `sw.js` | Service Worker for offline caching and navigation fallback |
 | `manifest.webmanifest` | PWA manifest and vector app icon |
-| `LICENSE` | Apache License 2.0 |
+| `LICENSE` | GNU Affero General Public License v3.0 (AGPLv3) |
 
 ---
 
 ## License
 
-Licensed under the [Apache License, Version 2.0](./LICENSE).
+Licensed under the [GNU Affero General Public License v3.0 (GNU AGPLv3)](./LICENSE).
