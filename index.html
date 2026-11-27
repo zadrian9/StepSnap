@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#2563eb" />
+  <title>StepSnap — 100% Local Guide Builder</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <header class="topbar no-print">
+    <div class="brand">
+      <span class="logo">📸</span>
+      <h1>StepSnap</h1>
+      <span class="badge-local" id="storageModePill">Local Cache</span>
+      <button id="folderReconnectBtn" class="btn btn-small btn-accent" hidden>🔓 Reconnect Folder</button>
+    </div>
+
+    <div class="project-controls">
+      <select id="projectSelect" title="Switch Project"></select>
+      <button id="newProjectBtn" class="btn btn-secondary">+ New</button>
+      <button id="renameProjectBtn" class="btn btn-secondary">Rename</button>
+      <button id="deleteProjectBtn" class="btn btn-danger-outline">Delete</button>
+    </div>
+
+    <div class="io-controls">
+      <button id="guideSettingsBtn" class="btn btn-secondary" title="Guide Metadata & Branding">⚙️ Guide Info</button>
+      <button id="appOptionsBtn" class="btn btn-secondary" title="App Options & Capture Modes">🛠️ Options</button>
+      <button id="previewGuideBtn" class="btn btn-accent" title="Interactive Walkthrough Preview">▶️ Preview</button>
+
+      <div class="dropdown">
+        <button id="ioDropdownBtn" class="btn btn-primary">📤 Export / Import ▾</button>
+        <div id="ioDropdownMenu" class="dropdown-menu" hidden>
+          <button id="exportHtmlBtn" class="dropdown-item">🌐 Export HTML Guide</button>
+          <button id="exportDocxBtn" class="dropdown-item">📄 Export Word (.docx)</button>
+          <button id="exportPptxBtn" class="dropdown-item">📊 Export PowerPoint (.pptx)</button>
+          <button id="exportMdBtn" class="dropdown-item">📦 Export Markdown + Images (.zip)</button>
+          <button id="printPdfBtn" class="dropdown-item">🖨️ Print / Save as PDF</button>
+          <hr class="dropdown-divider" />
+          <button id="exportProjectBtn" class="dropdown-item">💾 Export Project (.stepsnap.json)</button>
+          <label class="dropdown-item file-btn">
+            📂 Import Project (.json)
+            <input type="file" id="importProjectInput" accept=".json,.stepsnap.json" hidden />
+          </label>
+          <button id="backupAllBtn" class="dropdown-item">🗄️ Backup All Projects (.zip)</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div id="backupBanner" class="backup-banner no-print" hidden>
+    <span>⚠️ It has been over 30 days since your last full backup. Keep your local guides safe!</span>
+    <div style="display:flex; gap:8px;">
+      <button id="backupBannerNowBtn" class="btn btn-small btn-primary">🗄️ Backup Now</button>
+      <button id="dismissBackupBannerBtn" class="btn btn-small">Dismiss</button>
+    </div>
+  </div>
+
+  <section class="capture-bar no-print">
+    <div class="capture-group">
+      <button id="shareScreenBtn" class="btn btn-primary">🖥️ Share Desktop App / Screen</button>
+      <span id="streamStatus" class="status-pill">Not sharing</span>
+    </div>
+
+    <div class="capture-group">
+      <button id="activeModeBadge" class="btn btn-small" title="Click to switch capture mode in Options">Mode 1: Floating Snap ⚙️</button>
+
+      <!-- Mode 1 Controls -->
+      <div id="mode1Controls" class="mode-box needs-stream" inert style="opacity: 0.5; pointer-events: none;">
+        <button id="openPipBtn" class="btn btn-accent">🪟 Open Floating Widget</button>
+        <button id="snapNowBtn" class="btn btn-secondary">📸 Snap Step</button>
+      </div>
+
+      <!-- Mode 2 Controls -->
+      <div id="mode2Controls" class="mode-box needs-stream" hidden inert style="opacity: 0.5; pointer-events: none;">
+        <label class="toggle-label" title="Automatically snap when screen changes">
+          <input type="checkbox" id="autoDetectToggle" />
+          Auto-Detect
+        </label>
+        <label class="sensitivity-label" title="Change threshold">
+          Sens: <input type="range" id="sensitivityRange" min="3" max="35" value="12" />
+          <span id="sensitivityVal">12%</span>
+        </label>
+        <button id="recordBtn" class="btn btn-danger">⏺ Record &amp; Scrub</button>
+      </div>
+
+      <!-- Mode 3 Controls -->
+      <div id="mode3Controls" class="mode-box" hidden>
+        <button id="connectHelperBtn" class="btn btn-secondary">🔌 Connect Helper</button>
+        <span id="helperStatus" class="status-pill">Off</span>
+        <label class="toggle-label" title="Snap and place badge automatically on OS mouse click">
+          <input type="checkbox" id="helperAutoToggle" checked />
+          Auto-Capture
+        </label>
+      </div>
+    </div>
+  </section>
+
+  <video id="captureVideo" autoplay muted playsinline hidden></video>
+
+  <main class="workspace no-print">
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <h2>Steps (<span id="stepCount">0</span>)</h2>
+        <div class="sidebar-actions">
+          <button id="openSnippetsBtn" class="btn btn-small" title="Reusable Step Snippets">📚</button>
+          <button id="findReplaceBtn" class="btn btn-small" title="Find & Replace across guide">🔎</button>
+          <button id="ocrAllBtn" class="btn btn-small" title="Run Offline OCR on all steps for search">🔤</button>
+        </div>
+      </div>
+
+      <div class="sidebar-add-row">
+        <label class="btn btn-small btn-primary file-btn" title="Batch import screenshots" style="flex:1; justify-content:center;">
+          📷 Import
+          <input type="file" id="batchImportImagesInput" accept="image/*" multiple hidden />
+        </label>
+        <button id="addBlankStepBtn" class="btn btn-small" style="flex:1; justify-content:center;">+ Blank</button>
+        <button id="addSectionBtn" class="btn btn-small" style="flex:1; justify-content:center;" title="Add Section / Chapter Header">+ Section</button>
+      </div>
+
+      <div class="sidebar-filter">
+        <input type="text" id="stepSearchInput" placeholder="Search steps &amp; OCR..." />
+        <select id="stepCritFilter" title="Filter by criticality">
+          <option value="all">All</option>
+          <option value="critical">🚨 Critical</option>
+          <option value="important">⚠️ Important</option>
+          <option value="optional">Optional</option>
+        </select>
+      </div>
+
+      <ul id="stepList" class="step-list"></ul>
+
+      <div class="sidebar-footer">
+        <div class="storage-row">
+          <span id="storageText">💾 Storage: ...</span>
+          <span id="projectSizeText"></span>
+        </div>
+        <div class="storage-bar-track">
+          <div id="storageBarFill" class="storage-bar-fill"></div>
+        </div>
+        <div class="storage-actions">
+          <select id="compressQualitySelect" title="WebP Compression Quality">
+            <option value="0.75">Quality: 75%</option>
+            <option value="0.60">Quality: 60%</option>
+            <option value="0.45">Quality: 45%</option>
+          </select>
+          <button id="compressProjectBtn" class="btn btn-small" title="Re-encode screenshots in this project to save space">🗜️ Compress</button>
+        </div>
+      </div>
+    </aside>
+
+    <section class="editor-area">
+      <div id="emptyState" class="empty-state">
+        <h2>Ready to capture a guide</h2>
+        <p>Click <strong>🖥️ Share Desktop App / Screen</strong> above, paste with <strong>Ctrl+V</strong>, or drag screenshots onto the sidebar.</p>
+        <div class="tips-grid">
+          <div class="tip-card">
+            <h3>Modes 1 &amp; 2: Pure Browser</h3>
+            <p>Use the <strong>Floating Snap Widget</strong>, <strong>Auto-Detect</strong>, or <strong>Record &amp; Scrub</strong>. Switch modes anytime in <strong>🛠️ Options</strong>.</p>
+          </div>
+          <div class="tip-card">
+            <h3>Mode 3: Auto-Click Helper</h3>
+            <p>Download &amp; run the local helper from <strong>🛠️ Options</strong> to auto-snap &amp; place badges on every desktop app click.</p>
+          </div>
+        </div>
+      </div>
+
+      <div id="sectionEditor" class="section-editor" hidden>
+        <h2>📁 Section / Chapter Header</h2>
+        <input type="text" id="sectionTitleInput" placeholder="Section title (e.g., Phase 1: Initial Setup)..." />
+        <p style="color:var(--muted); font-size:0.85rem; margin:0;">
+          Steps below this header are grouped together in the sidebar and exported Table of Contents. Drag this section in the sidebar to reorder it.
+        </p>
+      </div>
+
+      <div id="stepEditor" class="step-editor" hidden>
+        <div class="step-meta">
+          <div class="step-title-row">
+            <input type="text" id="stepTitleInput" placeholder="Step title (e.g., Click File > Export)..." />
+            <select id="stepCriticalitySelect" title="Step Criticality Level">
+              <option value="normal">Level: Normal</option>
+              <option value="optional">Level: Optional</option>
+              <option value="important">⚠️ Important</option>
+              <option value="critical">🚨 Critical</option>
+            </select>
+            <button id="saveSnippetBtn" class="btn btn-small" title="Save this step as a reusable snippet">📌 Save Snippet</button>
+            <button id="scanStepOcrBtn" class="btn btn-small" title="Extract text from this screenshot using offline OCR">🔤 Scan OCR</button>
+          </div>
+          <textarea id="stepDescInput" rows="2" placeholder="Optional instructions or notes for this step..."></textarea>
+
+          <div id="ocrPreviewBar" class="ocr-preview-bar" hidden>
+            <span><strong>OCR Indexed:</strong> <span id="ocrPreviewText"></span></span>
+            <button id="useOcrAsTitleBtn" class="btn btn-small">Use 1st Line as Title</button>
+          </div>
+
+          <div class="callouts-section">
+            <div id="calloutList" class="callout-list"></div>
+            <div class="callout-add-bar">
+              <span>Add Callout Box:</span>
+              <button type="button" class="btn btn-small callout-add-btn" data-type="info">ℹ️ Info</button>
+              <button type="button" class="btn btn-small callout-add-btn" data-type="tip">💡 Tip</button>
+              <button type="button" class="btn btn-small callout-add-btn" data-type="attention">⚠️ Attention</button>
+              <button type="button" class="btn btn-small callout-add-btn" data-type="danger">🚨 Danger</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="annotation-toolbar">
+          <button class="tool-btn" data-tool="move">✋ Move / Adjust</button>
+          <button class="tool-btn active" data-tool="badge">🔴 Badge</button>
+          <button class="tool-btn" data-tool="rect">⬜ Box</button>
+          <button class="tool-btn" data-tool="arrow">↗️ Arrow</button>
+          <button class="tool-btn" data-tool="text">💬 Text</button>
+          <button class="tool-btn" data-tool="magnify">🔍 Magnify</button>
+          <button class="tool-btn" data-tool="blur">🌫️ Redact</button>
+          <button class="tool-btn" data-tool="crop">✂️ Crop</button>
+          <button class="tool-btn" data-tool="erase">🧽 Erase</button>
+          <div class="divider"></div>
+          <input type="color" id="annoColorInput" value="#ef4444" title="Annotation Color" />
+          <select id="annoSizeSelect" title="Stroke / Size">
+            <option value="2">Thin</option>
+            <option value="4" selected>Medium</option>
+            <option value="7">Thick</option>
+          </select>
+          <select id="canvasZoomSelect" title="Canvas Zoom">
+            <option value="fit" selected>Zoom: Fit</option>
+            <option value="1">Zoom: 100%</option>
+            <option value="1.5">Zoom: 150%</option>
+          </select>
+          <div class="spacer"></div>
+          <button id="undoAnnotationBtn" class="btn btn-small">↩ Undo</button>
+          <button id="clearAnnotationsBtn" class="btn btn-small">Clear</button>
+        </div>
+
+        <div class="canvas-wrapper">
+          <canvas id="annotationCanvas"></canvas>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="snippetsModal" class="modal no-print" hidden>
+    <div class="modal-content" style="max-width: 620px;">
+      <div class="modal-header">
+        <h2>📚 Reusable Step Snippets</h2>
+        <button id="closeSnippetsBtn" class="btn btn-secondary">Close</button>
+      </div>
+      <div id="snippetsList" class="snippets-list"></div>
+    </div>
+  </div>
+
+  <div id="storageSetupModal" class="modal no-print" hidden>
+    <div class="modal-content" style="max-width: 540px;">
+      <div class="modal-header">
+        <h2>💾 Choose Where to Save Your Guides</h2>
+      </div>
+      <p style="margin:0; font-size:0.9rem; color:var(--muted);">
+        StepSnap runs 100% locally on your device. Choose how you want your projects stored (you can change this anytime in <strong>🛠️ Options</strong>):
+      </p>
+      <div class="tips-grid" style="margin-top: 6px;">
+        <button id="chooseBrowserStorageBtn" class="storage-choice-card">
+          <h3>🌐 Browser Cache</h3>
+          <p>Instant zero-setup local storage inside your browser (IndexedDB). Works offline in all browsers.</p>
+        </button>
+        <button id="chooseFolderStorageBtn" class="storage-choice-card">
+          <h3>📁 Direct Local Folder</h3>
+          <p>Save <code>.stepsnap.json</code> files directly to a folder on your PC (e.g., Documents or OneDrive). <em>Chrome/Edge</em></p>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <div id="appOptionsModal" class="modal no-print" hidden>
+    <div class="modal-content" style="max-width: 560px;">
+      <div class="modal-header">
+        <h2>🛠️ App Options</h2>
+        <button id="closeOptionsBtn" class="btn btn-secondary">Close</button>
+      </div>
+      <div class="form-grid">
+        <!-- Capture Mode Selection & Mode 3 Helper Installer -->
+        <label class="form-field">
+          <span>Active Capture Mode</span>
+          <select id="optCaptureModeSelect">
+            <option value="mode1">Mode 1: Floating Snap Widget (Pure Browser)</option>
+            <option value="mode2">Mode 2: Auto-Detect &amp; Record/Scrub (Pure Browser)</option>
+            <option value="mode3">Mode 3: Auto-Click Desktop Helper (OS Click Hook)</option>
+          </select>
+        </label>
+
+        <div class="helper-install-box">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+            <div>
+              <strong style="font-size:0.84rem;">Mode 3 Local Desktop Helper</strong>
+              <div style="font-size:0.75rem; color:var(--muted);">Unzip &amp; run <code>run_background.bat</code> or <code>run_stepsnap_helper.bat</code> (Win), or <code>.sh</code> (Mac/Linux).</div>
+            </div>
+            <button id="downloadHelperBtn" class="btn btn-small btn-accent">📦 Download Helper (.zip)</button>
+          </div>
+        </div>
+
+        <hr class="branding-divider" />
+
+        <div class="branding-row">
+          <label class="form-field" style="flex:1;">
+            <span>Editor Appearance</span>
+            <select id="optThemeSelect">
+              <option value="dark">🌙 Dark Mode</option>
+              <option value="light">☀️ Light Mode</option>
+            </select>
+          </label>
+          <div class="form-field" style="flex:1;">
+            <span>Desktop / Standalone PWA</span>
+            <button id="installAppBtn" class="btn btn-small btn-primary" disabled style="height:31px; justify-content:center;">📲 Install App (Not Ready / Installed)</button>
+          </div>
+        </div>
+
+        <label class="toggle-label" style="font-size: 0.9rem; gap: 8px;">
+          <input type="checkbox" id="optPrintPageBreak" />
+          Force each step onto a separate page when printing / PDF
+        </label>
+        <label class="toggle-label" style="font-size: 0.9rem; gap: 8px;">
+          <input type="checkbox" id="optContinuousBadges" />
+          Continue Badge numbering across steps (instead of resetting to 1)
+        </label>
+        <div class="branding-row">
+          <label class="form-field" style="flex:1;">
+            <span>Default Screenshot Capture Quality</span>
+            <select id="optCaptureQuality">
+              <option value="0.95">High (95% WebP)</option>
+              <option value="0.90">Balanced (90% WebP)</option>
+              <option value="0.75">Compact (75% WebP)</option>
+            </select>
+          </label>
+          <label class="form-field" style="flex:1;">
+            <span>Redact Tool Style</span>
+            <select id="optRedactStyle">
+              <option value="blur">Blur (14px)</option>
+              <option value="solid">Solid Black Box</option>
+            </select>
+          </label>
+        </div>
+
+        <hr class="branding-divider" />
+        <div class="form-field">
+          <span>Storage Location: <strong id="optStorageModeDisplay" style="color:var(--text);">Browser Cache</strong></span>
+          <div style="display:flex; gap:8px; margin-top:4px; flex-wrap:wrap;">
+            <button id="switchToBrowserBtn" class="btn btn-small">🌐 Use Browser Cache</button>
+            <button id="switchToFolderBtn" class="btn btn-small">📁 Pick Local Folder</button>
+            <button id="optionsBackupAllBtn" class="btn btn-small btn-primary">🗄️ Backup All Projects (.zip)</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <span style="font-size:0.78rem; color:var(--muted);">Saved locally</span>
+        <button id="saveOptionsBtn" class="btn btn-primary">Save Options</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="guideSettingsModal" class="modal no-print" hidden>
+    <div class="modal-content" style="max-width: 560px;">
+      <div class="modal-header">
+        <h2>⚙️ Guide Info &amp; Custom Branding</h2>
+        <button id="closeSettingsBtn" class="btn btn-secondary">Close</button>
+      </div>
+      <div class="form-grid">
+        <label class="form-field">
+          <span>Author</span>
+          <input type="text" id="metaAuthorInput" placeholder="e.g., Jane Doe" />
+        </label>
+        <label class="form-field">
+          <span>Summary / Subtitle</span>
+          <input type="text" id="metaSummaryInput" placeholder="Brief overview of what this guide covers..." />
+        </label>
+        <label class="form-field">
+          <span>Prerequisites (one per line)</span>
+          <textarea id="metaPrereqsInput" rows="3" placeholder="e.g., Admin access&#10;Desktop app v2.4+"></textarea>
+        </label>
+        <label class="toggle-label">
+          <input type="checkbox" id="metaTocToggle" checked />
+          Include Table of Contents in HTML / PDF / Markdown exports
+        </label>
+        <label class="toggle-label">
+          <input type="checkbox" id="metaChecklistToggle" />
+          Include interactive step checkboxes in HTML export
+        </label>
+
+        <hr class="branding-divider" />
+        <strong style="font-size: 0.85rem; color: var(--muted);">Global Branding (Saved Locally)</strong>
+
+        <div class="branding-row">
+          <label class="form-field" style="flex: 1;">
+            <span>Organization / Header Name</span>
+            <input type="text" id="brandNameInput" placeholder="e.g., Acme IT Operations" />
+          </label>
+          <label class="form-field">
+            <span>Accent Color</span>
+            <input type="color" id="brandColorInput" value="#2563eb" style="height: 34px; width: 54px;" />
+          </label>
+        </div>
+
+        <div class="branding-row">
+          <label class="btn btn-secondary file-btn">
+            🖼️ Upload Logo
+            <input type="file" id="brandLogoInput" accept="image/*" hidden />
+          </label>
+          <button id="clearBrandLogoBtn" class="btn btn-small">Clear Logo</button>
+          <img id="brandLogoPreview" class="logo-preview" hidden alt="Logo" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <span></span>
+        <button id="saveSettingsBtn" class="btn btn-primary">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="findReplaceModal" class="modal no-print" hidden>
+    <div class="modal-content" style="max-width: 440px;">
+      <div class="modal-header">
+        <h2>🔎 Find &amp; Replace in Guide</h2>
+        <button id="closeFindReplaceBtn" class="btn btn-secondary">Close</button>
+      </div>
+      <div class="form-grid">
+        <label class="form-field">
+          <span>Find text (in titles, descriptions &amp; callouts)</span>
+          <input type="text" id="findInput" placeholder="Text to find..." />
+        </label>
+        <label class="form-field">
+          <span>Replace with</span>
+          <input type="text" id="replaceInput" placeholder="Replacement text..." />
+        </label>
+      </div>
+      <div class="modal-footer">
+        <span></span>
+        <button id="findReplaceRunBtn" class="btn btn-primary">Replace All</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="walkthroughModal" class="modal no-print" hidden>
+    <div class="modal-content walkthrough-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="wtGuideTitle">Guide Preview</h2>
+          <span id="wtProgress" style="font-size: 0.8rem; color: var(--muted);"></span>
+        </div>
+        <button id="closeWalkthroughBtn" class="btn btn-secondary">Close (Esc)</button>
+      </div>
+      <div id="wtBody" class="walkthrough-body"></div>
+      <div class="modal-footer">
+        <button id="wtPrevBtn" class="btn btn-secondary">← Previous</button>
+        <button id="wtNextBtn" class="btn btn-primary">Next →</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="textAnnoModal" class="modal no-print" hidden>
+    <div class="modal-content" style="max-width: 420px;">
+      <div class="modal-header">
+        <h2 id="textAnnoModalTitle">💬 Add Text Label</h2>
+        <button id="cancelTextAnnoBtn" class="btn btn-secondary">Cancel</button>
+      </div>
+      <div class="form-grid">
+        <input type="text" id="textAnnoInput" placeholder="Type label text..." />
+      </div>
+      <div class="modal-footer">
+        <span style="font-size: 0.78rem; color: var(--muted);">Press Enter to save, Esc to cancel</span>
+        <button id="confirmTextAnnoBtn" class="btn btn-primary">Apply</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="scrubberModal" class="modal no-print" hidden>
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2>Mode 2: Scrub Recording &amp; Extract Steps</h2>
+        <button id="closeScrubberBtn" class="btn btn-secondary">Close</button>
+      </div>
+      <video id="scrubVideo" controls class="scrub-video"></video>
+      <div class="modal-footer">
+        <span id="scrubStatus">Pause or scrub to any frame, then click Add Frame.</span>
+        <button id="grabScrubFrameBtn" class="btn btn-primary">➕ Add Current Frame as Step</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="printContainer" class="print-only"></div>
+  <div id="toast" class="toast no-print" hidden></div>
+
+  <script src="./app.js" defer></script>
+</body>
+</html>
