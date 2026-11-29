@@ -62,6 +62,7 @@ Every step screenshot can be annotated non-destructively (except **Crop**, which
 - **Browser Cache (IndexedDB):** Zero-setup offline storage inside your browser.
 - **Direct Local Folder (Chrome / Edge):** Save each project as a `.stepsnap.json` file directly in a chosen folder on your PC (e.g., Documents or OneDrive) via the File System Access API.
 - **Storage Meter & WebP Compressor:** Monitor storage usage and batch-recompress screenshots (`75%`, `60%`, `45%` WebP, downscaling wide images while automatically scaling annotation coordinates).
+- **Lock Offline Storage (`navigator.storage.persist()`):** Request persistent browser storage from the sidebar footer or Options modal so the browser will not auto-evict cached IndexedDB data under low-disk pressure.
 - **Full Backup:** Export all projects into a single `stepsnap-full-backup-YYYY-MM-DD.zip` archive (with an automatic 30-day backup reminder).
 
 ---

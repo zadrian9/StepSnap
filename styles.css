@@ -322,6 +322,8 @@ select, input[type="text"], textarea {
 .storage-bar-fill { height: 100%; width: 0%; background: var(--accent); transition: width 0.25s ease, background 0.25s ease; }
 .storage-actions { display: flex; gap: 6px; align-items: center; margin-top: 2px; }
 .storage-actions select { flex: 1; padding: 3px 6px; font-size: 0.75rem; }
+.storage-persist-row { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 0.72rem; color: var(--muted); }
+.persist-status.locked { color: #10b981; font-weight: 600; }
 
 .editor-area { flex: 1; display: flex; flex-direction: column; overflow: hidden; padding: 16px; }
 .empty-state { margin: auto; max-width: 620px; text-align: center; }

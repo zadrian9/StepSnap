@@ -682,6 +682,7 @@ async function init() {
   updateStorageModeUI();
   await loadProjectsIntoApp();
   checkBackupReminder();
+  refreshPersistenceUI();
 }
 
 async function loadProjectsIntoApp() {
@@ -922,6 +923,7 @@ $('appOptionsBtn').addEventListener('click', () => {
   $('optCaptureQuality').value = String(opts.captureQuality || 0.90);
   $('optRedactStyle').value = opts.redactStyle || 'blur';
   updateStorageModeUI();
+  refreshPersistenceUI();
   $('appOptionsModal').hidden = false;
 });
 
@@ -3154,6 +3156,61 @@ async function updateStorageMeter() {
     storageText.textContent = '💾 Local IndexedDB';
   }
 }
+
+async function refreshPersistenceUI() {
+  const statusEl = $('persistStatus');
+  const sidebarBtn = $('lockStorageBtn');
+  const optionsBtn = $('optionsLockStorageBtn');
+
+  if (!navigator.storage || !navigator.storage.persist || !navigator.storage.persisted) {
+    if (statusEl) {
+      statusEl.textContent = 'Persistence API unavailable';
+      statusEl.classList.remove('locked');
+    }
+    if (sidebarBtn) sidebarBtn.hidden = true;
+    if (optionsBtn) optionsBtn.hidden = true;
+    return;
+  }
+
+  try {
+    const isPersisted = await navigator.storage.persisted();
+    if (statusEl) {
+      statusEl.textContent = isPersisted ? '🔒 Persistent (Locked)' : '🔓 Best-Effort';
+      statusEl.classList.toggle('locked', isPersisted);
+    }
+    if (sidebarBtn) {
+      sidebarBtn.hidden = false;
+      sidebarBtn.disabled = isPersisted;
+      sidebarBtn.textContent = isPersisted ? '🔒 Locked' : '🔒 Lock Storage';
+    }
+    if (optionsBtn) {
+      optionsBtn.hidden = false;
+      optionsBtn.disabled = isPersisted;
+      optionsBtn.textContent = isPersisted ? '🔒 Storage Locked' : '🔒 Lock Offline Storage';
+    }
+  } catch (err) {
+    console.warn('Storage persistence check failed:', err);
+  }
+}
+
+async function requestPersistentStorage() {
+  if (!navigator.storage || !navigator.storage.persist) return;
+  try {
+    const granted = await navigator.storage.persist();
+    await refreshPersistenceUI();
+    if (granted) {
+      showToast('🔒 Offline storage locked — browser will not auto-evict your data.');
+    } else {
+      showToast('⚠️ Browser kept best-effort mode. Install as a PWA, bookmark this app, or use Direct Local Folder.');
+    }
+  } catch (err) {
+    console.warn('Storage persist request failed:', err);
+    showToast('⚠️ Could not lock offline storage in this browser context.');
+  }
+}
+
+$('lockStorageBtn')?.addEventListener('click', requestPersistentStorage);
+$('optionsLockStorageBtn')?.addEventListener('click', requestPersistentStorage);
 
 $('compressProjectBtn').addEventListener('click', async () => {
   const realSteps = currentProject?.steps.filter((s) => s.type !== 'section') || [];

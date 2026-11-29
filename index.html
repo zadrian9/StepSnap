@@ -139,6 +139,10 @@
         <div class="storage-bar-track">
           <div id="storageBarFill" class="storage-bar-fill"></div>
         </div>
+        <div class="storage-persist-row">
+          <span id="persistStatus" class="persist-status">🔓 Best-Effort</span>
+          <button id="lockStorageBtn" class="btn btn-small" title="Request persistent browser storage (navigator.storage.persist) so the browser will not auto-evict your guides">🔒 Lock Storage</button>
+        </div>
         <div class="storage-actions">
           <select id="compressQualitySelect" title="WebP Compression Quality">
             <option value="0.75">Quality: 75%</option>
@@ -346,6 +350,7 @@
           <div style="display:flex; gap:8px; margin-top:4px; flex-wrap:wrap;">
             <button id="switchToBrowserBtn" class="btn btn-small">🌐 Use Browser Cache</button>
             <button id="switchToFolderBtn" class="btn btn-small">📁 Pick Local Folder</button>
+            <button id="optionsLockStorageBtn" class="btn btn-small">🔒 Lock Offline Storage</button>
             <button id="optionsBackupAllBtn" class="btn btn-small btn-primary">🗄️ Backup All Projects (.zip)</button>
           </div>
         </div>
