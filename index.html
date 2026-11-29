@@ -11,6 +11,7 @@
 <body>
   <header class="topbar no-print">
     <div class="brand">
+      <button id="toggleSidebarBtn" class="btn btn-small mobile-only" aria-label="Toggle Steps Drawer" aria-expanded="false">☰ Steps</button>
       <span class="logo">📸</span>
       <h1>StepSnap</h1>
       <span class="badge-local" id="storageModePill">Local Cache</span>
@@ -58,12 +59,12 @@
   </div>
 
   <section class="capture-bar no-print">
-    <div class="capture-group">
+    <div class="capture-group desktop-capture-group">
       <button id="shareScreenBtn" class="btn btn-primary">🖥️ Share Desktop App / Screen</button>
       <span id="streamStatus" class="status-pill">Not sharing</span>
     </div>
 
-    <div class="capture-group">
+    <div class="capture-group desktop-capture-group">
       <button id="activeModeBadge" class="btn btn-small" title="Click to switch capture mode in Options">Mode 1: Floating Snap ⚙️</button>
 
       <!-- Mode 1 Controls -->
@@ -95,11 +96,24 @@
         </label>
       </div>
     </div>
+
+    <div id="mobileCaptureGroup" class="capture-group" hidden>
+      <label class="btn btn-primary file-btn">
+        📷 Take Photo
+        <input type="file" id="cameraCaptureInput" accept="image/*" capture="environment" hidden />
+      </label>
+      <label class="btn btn-accent file-btn">
+        🖼️ Import Photos
+        <input type="file" id="mobileImportImagesInput" accept="image/*" multiple hidden />
+      </label>
+      <span class="status-pill">Mobile / Tablet Mode</span>
+    </div>
   </section>
 
   <video id="captureVideo" autoplay muted playsinline hidden></video>
 
   <main class="workspace no-print">
+    <div id="sidebarBackdrop" class="sidebar-backdrop" hidden></div>
     <aside class="sidebar">
       <div class="sidebar-header">
         <h2>Steps (<span id="stepCount">0</span>)</h2>
@@ -107,6 +121,7 @@
           <button id="openSnippetsBtn" class="btn btn-small" title="Reusable Step Snippets">📚</button>
           <button id="findReplaceBtn" class="btn btn-small" title="Find & Replace across guide">🔎</button>
           <button id="ocrAllBtn" class="btn btn-small" title="Run Offline OCR on all steps for search">🔤</button>
+          <button id="closeSidebarBtn" class="btn btn-small mobile-only" aria-label="Close Steps Drawer">✕</button>
         </div>
       </div>
 
@@ -233,6 +248,7 @@
             <option value="1.5">Zoom: 150%</option>
           </select>
           <div class="spacer"></div>
+          <button id="editSelectedAnnoBtn" class="btn btn-small btn-accent" hidden title="Edit selected text or badge">✏️ Edit</button>
           <button id="undoAnnotationBtn" class="btn btn-small">↩ Undo</button>
           <button id="clearAnnotationsBtn" class="btn btn-small">Clear</button>
         </div>

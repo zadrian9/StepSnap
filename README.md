@@ -26,6 +26,7 @@ Switch capture modes anytime in **Options**:
 - **Drag & Drop:** Drag screenshots directly onto the sidebar.
 - **Clipboard Paste:** Press `Ctrl+V` / `Cmd+V` anywhere in the editor to paste an image.
 - **Blank Steps & Sections:** Add blank canvas steps or collapsible **Section / Chapter Headers**.
+- **Mobile & Tablet Support:** Responsive slide-out Steps drawer (`≤ 900px`), touch/stylus canvas drawing (`touch-action: none`, expanded hit targets, tap-friendly **Edit** button), and native **Take Photo** camera capture on mobile devices without `getDisplayMedia`.
 
 ---
 

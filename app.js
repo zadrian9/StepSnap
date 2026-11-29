@@ -683,7 +683,26 @@ async function init() {
   await loadProjectsIntoApp();
   checkBackupReminder();
   refreshPersistenceUI();
+
+  const canDisplayCapture = !!(navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === 'function');
+  if (!canDisplayCapture) {
+    document.querySelectorAll('.desktop-capture-group').forEach((el) => { el.hidden = true; });
+    if ($('mobileCaptureGroup')) $('mobileCaptureGroup').hidden = false;
+  }
 }
+
+function setSidebarOpen(open) {
+  if (!sidebar) return;
+  sidebar.classList.toggle('open', open);
+  if ($('sidebarBackdrop')) $('sidebarBackdrop').hidden = !open;
+  if ($('toggleSidebarBtn')) $('toggleSidebarBtn').setAttribute('aria-expanded', String(open));
+}
+
+$('toggleSidebarBtn')?.addEventListener('click', () => {
+  setSidebarOpen(!sidebar.classList.contains('open'));
+});
+$('closeSidebarBtn')?.addEventListener('click', () => setSidebarOpen(false));
+$('sidebarBackdrop')?.addEventListener('click', () => setSidebarOpen(false));
 
 async function loadProjectsIntoApp() {
   projects = await getAllProjects();
@@ -1297,6 +1316,16 @@ $('batchImportImagesInput').addEventListener('change', async (e) => {
   e.target.value = '';
 });
 
+$('cameraCaptureInput')?.addEventListener('change', async (e) => {
+  await addStepsFromImageFiles(e.target.files, 'Captured');
+  e.target.value = '';
+});
+
+$('mobileImportImagesInput')?.addEventListener('change', async (e) => {
+  await addStepsFromImageFiles(e.target.files, 'Imported');
+  e.target.value = '';
+});
+
 window.addEventListener('paste', async (e) => {
   const items = Array.from(e.clipboardData?.items || []);
   const imageFiles = items
@@ -1740,6 +1769,7 @@ function attachDragAndClickHandlers(li, item, idx) {
     } else {
       selectedStepId = item.id;
       renderSteps();
+      if (window.innerWidth <= 900) setSidebarOpen(false);
     }
   });
 }
@@ -1787,6 +1817,7 @@ function loadSelectedStep() {
   sectionEditor.hidden = true;
   stepEditor.hidden = false;
   selectedAnnoIndex = -1;
+  updateSelectedAnnoUI();
   stepTitleInput.value = step.title;
   stepCriticalitySelect.value = step.criticality || 'normal';
   stepDescInput.value = step.description;
@@ -1915,6 +1946,11 @@ window.addEventListener('keydown', async (e) => {
     return;
   }
 
+  if (e.key === 'Escape' && sidebar?.classList.contains('open')) {
+    setSidebarOpen(false);
+    return;
+  }
+
   const tag = document.activeElement?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
@@ -1943,6 +1979,7 @@ window.addEventListener('keydown', async (e) => {
       e.preventDefault();
       step.annotations.splice(selectedAnnoIndex, 1);
       selectedAnnoIndex = -1;
+      updateSelectedAnnoUI();
       await saveProject(currentProject);
       redrawCanvas();
       showToast('🧽 Deleted selected annotation');
@@ -2060,6 +2097,22 @@ $('cancelTextAnnoBtn').addEventListener('click', () => {
   $('textAnnoModal').hidden = true;
 });
 
+function updateSelectedAnnoUI() {
+  const btn = $('editSelectedAnnoBtn');
+  if (!btn) return;
+  const step = getSelectedStep();
+  const a = currentTool === 'move' && step && selectedAnnoIndex >= 0 ? step.annotations?.[selectedAnnoIndex] : null;
+  btn.hidden = !(a && (a.type === 'text' || a.type === 'badge'));
+}
+
+$('editSelectedAnnoBtn')?.addEventListener('click', () => {
+  const step = getSelectedStep();
+  const a = step && selectedAnnoIndex >= 0 ? step.annotations?.[selectedAnnoIndex] : null;
+  if (!a) return;
+  if (a.type === 'text') openTextModal(null, selectedAnnoIndex, a.text, -1);
+  else if (a.type === 'badge') openTextModal(null, -1, String(a.number), selectedAnnoIndex);
+});
+
 // ---------- Canvas Annotations ----------
 document.querySelectorAll('.tool-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -2067,6 +2120,7 @@ document.querySelectorAll('.tool-btn').forEach((btn) => {
     btn.classList.add('active');
     currentTool = btn.dataset.tool;
     selectedAnnoIndex = -1;
+    updateSelectedAnnoUI();
     canvas.style.cursor = currentTool === 'move' ? 'default' : 'crosshair';
     redrawCanvas();
   });
@@ -2095,6 +2149,7 @@ $('undoAnnotationBtn').addEventListener('click', async () => {
   if (!step || step.annotations.length === 0) return;
   step.annotations.pop();
   selectedAnnoIndex = -1;
+  updateSelectedAnnoUI();
   await saveProject(currentProject);
   redrawCanvas();
 });
@@ -2104,6 +2159,7 @@ $('clearAnnotationsBtn').addEventListener('click', async () => {
   if (!step) return;
   step.annotations = [];
   selectedAnnoIndex = -1;
+  updateSelectedAnnoUI();
   await saveProject(currentProject);
   redrawCanvas();
 });
@@ -2126,33 +2182,35 @@ function distToSegment(px, py, x1, y1, x2, y2) {
   return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
 }
 
-function hitTestAnnotation(a, pt) {
-  if (a.type === 'badge') return Math.hypot(pt.x - a.x, pt.y - a.y) <= 22;
-  if (a.type === 'magnify') return Math.hypot(pt.x - a.cx, pt.y - a.cy) <= a.r + 6;
+function hitTestAnnotation(a, pt, pad = 0) {
+  if (a.type === 'badge') return Math.hypot(pt.x - a.x, pt.y - a.y) <= 22 + pad;
+  if (a.type === 'magnify') return Math.hypot(pt.x - a.cx, pt.y - a.cy) <= a.r + 6 + pad;
   if (a.type === 'rect' || a.type === 'blur') {
-    return pt.x >= a.x - 8 && pt.x <= a.x + a.w + 8 && pt.y >= a.y - 8 && pt.y <= a.y + a.h + 8;
+    const m = 8 + pad;
+    return pt.x >= a.x - m && pt.x <= a.x + a.w + m && pt.y >= a.y - m && pt.y <= a.y + a.h + m;
   }
-  if (a.type === 'arrow') return distToSegment(pt.x, pt.y, a.x1, a.y1, a.x2, a.y2) <= 14;
+  if (a.type === 'arrow') return distToSegment(pt.x, pt.y, a.x1, a.y1, a.x2, a.y2) <= 14 + pad;
   if (a.type === 'text') {
     ctx.save();
     ctx.font = 'bold 18px system-ui, sans-serif';
     const w = ctx.measureText(a.text || '').width + 20;
     ctx.restore();
-    return pt.x >= a.x && pt.x <= a.x + w && pt.y >= a.y - 18 && pt.y <= a.y + 18;
+    return pt.x >= a.x - pad && pt.x <= a.x + w + pad && pt.y >= a.y - 18 - pad && pt.y <= a.y + 18 + pad;
   }
   return false;
 }
 
-function hitTestHandle(a, pt) {
+function hitTestHandle(a, pt, pad = 0) {
   if (!a) return null;
-  if ((a.type === 'rect' || a.type === 'blur') && Math.hypot(pt.x - (a.x + a.w), pt.y - (a.y + a.h)) <= 14) {
+  const r = 14 + pad;
+  if ((a.type === 'rect' || a.type === 'blur') && Math.hypot(pt.x - (a.x + a.w), pt.y - (a.y + a.h)) <= r) {
     return 'handle-br';
   }
   if (a.type === 'arrow') {
-    if (Math.hypot(pt.x - a.x1, pt.y - a.y1) <= 14) return 'handle-p1';
-    if (Math.hypot(pt.x - a.x2, pt.y - a.y2) <= 14) return 'handle-p2';
+    if (Math.hypot(pt.x - a.x1, pt.y - a.y1) <= r) return 'handle-p1';
+    if (Math.hypot(pt.x - a.x2, pt.y - a.y2) <= r) return 'handle-p2';
   }
-  if (a.type === 'magnify' && Math.hypot(pt.x - (a.cx + a.r), pt.y - a.cy) <= 14) {
+  if (a.type === 'magnify' && Math.hypot(pt.x - (a.cx + a.r), pt.y - a.cy) <= r) {
     return 'handle-r';
   }
   return null;
@@ -2180,16 +2238,18 @@ canvas.addEventListener('pointerdown', async (e) => {
   const step = getSelectedStep();
   if (!step || step.type === 'section') return;
   const pt = getCanvasCoords(e);
+  const pad = e.pointerType === 'touch' ? 14 : 0;
   const color = annoColorInput.value || '#ef4444';
   const lineWidth = Number(annoSizeSelect.value) || 4;
 
   if (currentTool === 'move') {
     if (selectedAnnoIndex >= 0 && step.annotations[selectedAnnoIndex]) {
-      const h = hitTestHandle(step.annotations[selectedAnnoIndex], pt);
+      const h = hitTestHandle(step.annotations[selectedAnnoIndex], pt, pad);
       if (h) {
         moveMode = h;
         lastMovePt = pt;
         moveDirty = false;
+        try { canvas.setPointerCapture(e.pointerId); } catch {}
         return;
       }
     }
@@ -2197,7 +2257,7 @@ canvas.addEventListener('pointerdown', async (e) => {
     selectedAnnoIndex = -1;
     moveMode = null;
     for (let i = step.annotations.length - 1; i >= 0; i--) {
-      if (hitTestAnnotation(step.annotations[i], pt)) {
+      if (hitTestAnnotation(step.annotations[i], pt, pad)) {
         selectedAnnoIndex = i;
         moveMode = 'drag';
         lastMovePt = pt;
@@ -2205,16 +2265,18 @@ canvas.addEventListener('pointerdown', async (e) => {
         const sel = step.annotations[i];
         if (sel.color) annoColorInput.value = sel.color;
         if (sel.lineWidth) annoSizeSelect.value = String(sel.lineWidth);
+        try { canvas.setPointerCapture(e.pointerId); } catch {}
         break;
       }
     }
+    updateSelectedAnnoUI();
     redrawCanvas();
     return;
   }
 
   if (currentTool === 'erase') {
     for (let i = step.annotations.length - 1; i >= 0; i--) {
-      if (hitTestAnnotation(step.annotations[i], pt)) {
+      if (hitTestAnnotation(step.annotations[i], pt, pad)) {
         step.annotations.splice(i, 1);
         await saveProject(currentProject);
         redrawCanvas();
@@ -2241,6 +2303,7 @@ canvas.addEventListener('pointerdown', async (e) => {
   isDrawing = true;
   dragStart = pt;
   draftAnnotation = null;
+  try { canvas.setPointerCapture(e.pointerId); } catch {}
 });
 
 canvas.addEventListener('pointermove', (e) => {

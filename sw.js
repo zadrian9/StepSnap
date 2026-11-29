@@ -1,4 +1,4 @@
-const CACHE_NAME = 'stepsnap-v10';
+const CACHE_NAME = 'stepsnap-v11';
 const ASSETS = [
   './',
   './index.html',
