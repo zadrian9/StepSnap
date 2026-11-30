@@ -629,7 +629,6 @@ async function handleHelperClick(msg) {
   const num = getRealStepCount(currentProject) + 1;
   const winLabel = msg.winTitle ? msg.winTitle.split(' - ').pop().slice(0, 32) : '';
   const stepTitle = winLabel ? `Click in ${winLabel}` : `Step ${num}`;
-  const badgeNum = getOptions().continuousBadges ? getNextBadgeNumber(currentProject, null) : 1;
 
   const step = {
     id: 'step_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
@@ -640,12 +639,12 @@ async function handleHelperClick(msg) {
     imageDataUrl: grabFrameDataUrl(captureVideo),
     annotations: [
       {
-        type: 'badge',
-        x: cx,
-        y: cy,
-        number: badgeNum,
-        color: annoColorInput.value || '#ef4444',
-        lineWidth: Number(annoSizeSelect.value) || 4
+        type: 'cursor',
+        cx,
+        cy,
+        r: 24,
+        color: '#facc15',
+        lineWidth: 3
       }
     ]
   };
@@ -2184,7 +2183,7 @@ function distToSegment(px, py, x1, y1, x2, y2) {
 
 function hitTestAnnotation(a, pt, pad = 0) {
   if (a.type === 'badge') return Math.hypot(pt.x - a.x, pt.y - a.y) <= 22 + pad;
-  if (a.type === 'magnify') return Math.hypot(pt.x - a.cx, pt.y - a.cy) <= a.r + 6 + pad;
+  if (a.type === 'magnify' || a.type === 'cursor') return Math.hypot(pt.x - a.cx, pt.y - a.cy) <= (a.r || 24) + 6 + pad;
   if (a.type === 'rect' || a.type === 'blur') {
     const m = 8 + pad;
     return pt.x >= a.x - m && pt.x <= a.x + a.w + m && pt.y >= a.y - m && pt.y <= a.y + a.h + m;
@@ -2210,7 +2209,7 @@ function hitTestHandle(a, pt, pad = 0) {
     if (Math.hypot(pt.x - a.x1, pt.y - a.y1) <= r) return 'handle-p1';
     if (Math.hypot(pt.x - a.x2, pt.y - a.y2) <= r) return 'handle-p2';
   }
-  if (a.type === 'magnify' && Math.hypot(pt.x - (a.cx + a.r), pt.y - a.cy) <= r) {
+  if ((a.type === 'magnify' || a.type === 'cursor') && Math.hypot(pt.x - (a.cx + (a.r || 24)), pt.y - a.cy) <= r) {
     return 'handle-r';
   }
   return null;
@@ -2335,7 +2334,7 @@ canvas.addEventListener('pointermove', (e) => {
       a.x2 = pt.x;
       a.y2 = pt.y;
     } else if (moveMode === 'handle-r') {
-      a.r = Math.max(25, Math.hypot(pt.x - a.cx, pt.y - a.cy));
+      a.r = Math.max(a.type === 'cursor' ? 12 : 25, Math.hypot(pt.x - a.cx, pt.y - a.cy));
     }
     redrawCanvas();
     return;
@@ -2535,6 +2534,21 @@ function renderStepToContext(targetCtx, img, annotations, draft = null, selIdx =
       targetCtx.lineTo(a.x2 - headlen * Math.cos(angle + Math.PI / 6), a.y2 - headlen * Math.sin(angle + Math.PI / 6));
       targetCtx.closePath();
       targetCtx.fill();
+    } else if (a.type === 'cursor') {
+      const r = a.r || 24;
+      const col = a.color || '#facc15';
+      const strokeW = a.lineWidth || 3;
+      targetCtx.beginPath();
+      targetCtx.arc(a.cx, a.cy, r, 0, Math.PI * 2);
+      targetCtx.globalAlpha = 0.35;
+      targetCtx.fillStyle = col;
+      targetCtx.fill();
+      targetCtx.globalAlpha = 0.95;
+      targetCtx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+      targetCtx.shadowBlur = 6;
+      targetCtx.lineWidth = strokeW;
+      targetCtx.strokeStyle = col;
+      targetCtx.stroke();
     } else if (a.type === 'badge') {
       targetCtx.beginPath();
       targetCtx.arc(a.x, a.y, 18, 0, Math.PI * 2);
@@ -2579,11 +2593,12 @@ function renderStepToContext(targetCtx, img, annotations, draft = null, selIdx =
         targetCtx.beginPath();
         targetCtx.arc(a.x, a.y, 23, 0, Math.PI * 2);
         targetCtx.stroke();
-      } else if (a.type === 'magnify') {
+      } else if (a.type === 'magnify' || a.type === 'cursor') {
+        const r = a.r || 24;
         targetCtx.beginPath();
-        targetCtx.arc(a.cx, a.cy, a.r + 5, 0, Math.PI * 2);
+        targetCtx.arc(a.cx, a.cy, r + 5, 0, Math.PI * 2);
         targetCtx.stroke();
-        drawHandle(targetCtx, a.cx + a.r, a.cy);
+        drawHandle(targetCtx, a.cx + r, a.cy);
       } else if (a.type === 'arrow') {
         drawHandle(targetCtx, a.x1, a.y1);
         drawHandle(targetCtx, a.x2, a.y2);
@@ -2964,6 +2979,7 @@ $('exportPptxBtn').addEventListener('click', async () => {
   const slideH = 6858000;
 
   const brandHex = safeHexColor(brand.color).replace('#', '').toUpperCase();
+  const grpSpPr = '<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>';
 
   const makeTextShape = (id, x, y, cx, cy, text, fontSize = 2000, bold = false, color = '1E293B') => {
     const safeCol = safeHexColor('#' + String(color || '').replace('#', ''), '#1E293B').replace('#', '').toUpperCase();
@@ -2983,17 +2999,18 @@ $('exportPptxBtn').addEventListener('click', async () => {
   const subtitle = [meta.summary, meta.author ? `Author: ${meta.author}` : '', brand.name].filter(Boolean).join(' • ');
   const titleSlideXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
   <p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
-    <p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>
+    <p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>${grpSpPr}
       ${makeTextShape(2, 914400, 2100000, 10363200, 1200000, currentProject.name, 4400, true, brandHex)}
       ${subtitle ? makeTextShape(3, 914400, 3400000, 10363200, 900000, subtitle, 2000, false, '475569') : ''}
     </p:spTree></p:cSld>
+    <p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>
   </p:sld>`;
 
   files.push({ name: `ppt/slides/slide1.xml`, data: enc.encode(titleSlideXml) });
   files.push({ name: `ppt/slides/_rels/slide1.xml.rels`, data: enc.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/></Relationships>`) });
   slideOverrides.push(`<Override PartName="/ppt/slides/slide1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`);
-  presRels.push(`<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide1.xml"/>`);
-  slideIds.push(`<p:sldId id="256" r:id="rId2"/>`);
+  presRels.push(`<Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide1.xml"/>`);
+  slideIds.push(`<p:sldId id="256" r:id="rId5"/>`);
 
   let stepNum = 0;
   let imgCount = 0;
@@ -3002,9 +3019,10 @@ $('exportPptxBtn').addEventListener('click', async () => {
       slideNum++;
       const secXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
       <p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
-        <p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>
+        <p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>${grpSpPr}
           ${makeTextShape(2, 914400, 2600000, 10363200, 1400000, s.title, 4000, true, brandHex)}
         </p:spTree></p:cSld>
+        <p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>
       </p:sld>`;
       files.push({ name: `ppt/slides/slide${slideNum}.xml`, data: enc.encode(secXml) });
       files.push({
@@ -3012,7 +3030,7 @@ $('exportPptxBtn').addEventListener('click', async () => {
         data: enc.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/></Relationships>`)
       });
       slideOverrides.push(`<Override PartName="/ppt/slides/slide${slideNum}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`);
-      const rId = `rId${slideNum + 1}`;
+      const rId = `rId${slideNum + 4}`;
       presRels.push(`<Relationship Id="${rId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide${slideNum}.xml"/>`);
       slideIds.push(`<p:sldId id="${255 + slideNum}" r:id="${rId}"/>`);
       continue;
@@ -3043,18 +3061,19 @@ $('exportPptxBtn').addEventListener('click', async () => {
 
     const picXml = hasImg ? `
         <p:pic>
-          <p:nvPicPr><p:cNvPr id="4" name="${imgName}"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr>
+          <p:nvPicPr><p:cNvPr id="4" name="${imgName}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>
           <p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>
           <p:spPr><a:xfrm><a:off x="${imgX}" y="${imgY}"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>
         </p:pic>` : '';
 
     const sXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
     <p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">
-      <p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>
+      <p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>${grpSpPr}
         ${makeTextShape(2, 600000, 350000, 10992000, 650000, `${stepNum}. ${s.title}${crit}`, 2800, true, '0F172A')}
         ${notes ? makeTextShape(3, 600000, 1000000, 10992000, 750000, notes, 1600, false, '475569') : ''}
         ${picXml}
       </p:spTree></p:cSld>
+      <p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>
     </p:sld>`;
 
     const imgRel = hasImg ? `<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/${imgName}"/>` : '';
@@ -3064,15 +3083,61 @@ $('exportPptxBtn').addEventListener('click', async () => {
       data: enc.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>${imgRel}</Relationships>`)
     });
     slideOverrides.push(`<Override PartName="/ppt/slides/slide${slideNum}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`);
-    const rId = `rId${slideNum + 1}`;
+    const rId = `rId${slideNum + 4}`;
     presRels.push(`<Relationship Id="${rId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide${slideNum}.xml"/>`);
     slideIds.push(`<p:sldId id="${255 + slideNum}" r:id="${rId}"/>`);
   }
 
+  const themeXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+  <a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="StepSnap Theme">
+    <a:themeElements>
+      <a:clrScheme name="StepSnap">
+        <a:dk1><a:sysClr val="windowText" lastClr="000000"/></a:dk1>
+        <a:lt1><a:sysClr val="window" lastClr="FFFFFF"/></a:lt1>
+        <a:dk2><a:srgbClr val="1E293B"/></a:dk2>
+        <a:lt2><a:srgbClr val="F8FAFC"/></a:lt2>
+        <a:accent1><a:srgbClr val="2563EB"/></a:accent1>
+        <a:accent2><a:srgbClr val="0EA5E9"/></a:accent2>
+        <a:accent3><a:srgbClr val="10B981"/></a:accent3>
+        <a:accent4><a:srgbClr val="F59E0B"/></a:accent4>
+        <a:accent5><a:srgbClr val="EF4444"/></a:accent5>
+        <a:accent6><a:srgbClr val="64748B"/></a:accent6>
+        <a:hlink><a:srgbClr val="2563EB"/></a:hlink>
+        <a:folHlink><a:srgbClr val="7C3AED"/></a:folHlink>
+      </a:clrScheme>
+      <a:fontScheme name="StepSnap">
+        <a:majorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:majorFont>
+        <a:minorFont><a:latin typeface="Calibri"/><a:ea typeface=""/><a:cs typeface=""/></a:minorFont>
+      </a:fontScheme>
+      <a:fmtScheme name="StepSnap">
+        <a:fillStyleLst>
+          <a:solidFill><a:schemeClr val="phClr"/></a:solidFill>
+          <a:solidFill><a:schemeClr val="phClr"/></a:solidFill>
+          <a:solidFill><a:schemeClr val="phClr"/></a:solidFill>
+        </a:fillStyleLst>
+        <a:lnStyleLst>
+          <a:ln w="9525"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln>
+          <a:ln w="19050"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln>
+          <a:ln w="28575"><a:solidFill><a:schemeClr val="phClr"/></a:solidFill></a:ln>
+        </a:lnStyleLst>
+        <a:effectStyleLst>
+          <a:effectStyle><a:effectLst/></a:effectStyle>
+          <a:effectStyle><a:effectLst/></a:effectStyle>
+          <a:effectStyle><a:effectLst/></a:effectStyle>
+        </a:effectStyleLst>
+        <a:bgFillStyleLst>
+          <a:solidFill><a:schemeClr val="phClr"/></a:solidFill>
+          <a:solidFill><a:schemeClr val="phClr"/></a:solidFill>
+          <a:solidFill><a:schemeClr val="phClr"/></a:solidFill>
+        </a:bgFillStyleLst>
+      </a:fmtScheme>
+    </a:themeElements>
+  </a:theme>`;
+
   files.push(
     {
       name: '[Content_Types].xml',
-      data: enc.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpg" ContentType="image/jpeg"/><Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/><Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/><Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/>${slideOverrides.join('')}</Types>`)
+      data: enc.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpg" ContentType="image/jpeg"/><Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/><Override PartName="/ppt/presProps.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presProps+xml"/><Override PartName="/ppt/viewProps.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.viewProps+xml"/><Override PartName="/ppt/tableStyles.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.tableStyles+xml"/><Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/><Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/><Override PartName="/ppt/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>${slideOverrides.join('')}</Types>`)
     },
     {
       name: '_rels/.rels',
@@ -3080,23 +3145,39 @@ $('exportPptxBtn').addEventListener('click', async () => {
     },
     {
       name: 'ppt/presentation.xml',
-      data: enc.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:presentation xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst>${slideIds.join('')}</p:sldIdLst><p:sldSz cx="${slideW}" cy="${slideH}"/><p:notesSz cx="6858000" cy="9144000"/></p:presentation>`)
+      data: enc.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:presentation xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst><p:sldIdLst>${slideIds.join('')}</p:sldIdLst><p:sldSz cx="${slideW}" cy="${slideH}"/><p:notesSz cx="6858000" cy="9144000"/><p:defaultTextStyle/></p:presentation>`)
     },
     {
       name: 'ppt/_rels/presentation.xml.rels',
-      data: enc.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="slideMasters/slideMaster1.xml"/>${presRels.join('')}</Relationships>`)
+      data: enc.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="slideMasters/slideMaster1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/presProps" Target="presProps.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/viewProps" Target="viewProps.xml"/><Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/tableStyles" Target="tableStyles.xml"/>${presRels.join('')}</Relationships>`)
+    },
+    {
+      name: 'ppt/presProps.xml',
+      data: enc.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:presentationPr xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"/>`)
+    },
+    {
+      name: 'ppt/viewProps.xml',
+      data: enc.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:viewPr xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:normalViewPr><p:restoredLeft sz="15620"/><p:restoredTop sz="94660"/></p:normalViewPr></p:viewPr>`)
+    },
+    {
+      name: 'ppt/tableStyles.xml',
+      data: enc.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><a:tblStyleLst xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" def="{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}"/>`)
+    },
+    {
+      name: 'ppt/theme/theme1.xml',
+      data: enc.encode(themeXml)
     },
     {
       name: 'ppt/slideMasters/slideMaster1.xml',
-      data: enc.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sldMaster xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree></p:cSld><p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/><p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst></p:sldMaster>`)
+      data: enc.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sldMaster xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:bg><p:bgRef idx="1001"><a:schemeClr val="bg1"/></p:bgRef></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>${grpSpPr}</p:spTree></p:cSld><p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/><p:sldLayoutIdLst><p:sldLayoutId id="2147483649" r:id="rId1"/></p:sldLayoutIdLst><p:txStyles><p:titleStyle/><p:bodyStyle/><p:otherStyle/></p:txStyles></p:sldMaster>`)
     },
     {
       name: 'ppt/slideMasters/_rels/slideMaster1.xml.rels',
-      data: enc.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/></Relationships>`)
+      data: enc.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="../theme/theme1.xml"/></Relationships>`)
     },
     {
       name: 'ppt/slideLayouts/slideLayout1.xml',
-      data: enc.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sldLayout xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" type="blank"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:spTree></p:cSld></p:sldLayout>`)
+      data: enc.encode(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sldLayout xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" type="blank" preserve="1"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>${grpSpPr}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>`)
     },
     {
       name: 'ppt/slideLayouts/_rels/slideLayout1.xml.rels',
