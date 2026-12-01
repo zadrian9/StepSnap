@@ -374,34 +374,88 @@ if sys.platform == "win32":
         except Exception:
             pass
 
+    class MONITORINFO(ctypes.Structure):
+        _fields_ = [
+            ("cbSize", wintypes.DWORD),
+            ("rcMonitor", wintypes.RECT),
+            ("rcWork", wintypes.RECT),
+            ("dwFlags", wintypes.DWORD),
+        ]
+
+    _user32 = ctypes.windll.user32
+    _user32.MonitorFromPoint.argtypes = [wintypes.POINT, wintypes.DWORD]
+    _user32.MonitorFromPoint.restype = wintypes.HMONITOR
+    _user32.GetMonitorInfoW.argtypes = [wintypes.HMONITOR, ctypes.POINTER(MONITORINFO)]
+    _user32.GetMonitorInfoW.restype = wintypes.BOOL
+    _user32.WindowFromPoint.argtypes = [wintypes.POINT]
+    _user32.WindowFromPoint.restype = wintypes.HWND
+    _user32.GetAncestor.argtypes = [wintypes.HWND, ctypes.c_uint]
+    _user32.GetAncestor.restype = wintypes.HWND
+    _user32.GetForegroundWindow.argtypes = []
+    _user32.GetForegroundWindow.restype = wintypes.HWND
+    _user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
+    _user32.GetWindowTextLengthW.restype = ctypes.c_int
+    _user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    _user32.GetWindowTextW.restype = ctypes.c_int
+    _user32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+    _user32.GetWindowRect.restype = wintypes.BOOL
+
+    try:
+        _dwmapi = ctypes.windll.dwmapi
+        _dwmapi.DwmGetWindowAttribute.argtypes = [wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
+        _dwmapi.DwmGetWindowAttribute.restype = ctypes.HRESULT
+    except Exception:
+        _dwmapi = None
+
 clients = set()
 event_loop = None
 last_click_time = 0.0
 
 
-def get_screen_and_window_info():
+def get_screen_and_window_info(x, y):
     screen_x, screen_y, screen_w, screen_h = 0, 0, 1920, 1080
     win_title, win_x, win_y, win_w, win_h = "", 0, 0, 0, 0
 
     if sys.platform == "win32":
-        user32 = ctypes.windll.user32
-        screen_x = user32.GetSystemMetrics(76)
-        screen_y = user32.GetSystemMetrics(77)
-        screen_w = user32.GetSystemMetrics(78)
-        screen_h = user32.GetSystemMetrics(79)
-        if screen_w <= 0 or screen_h <= 0:
-            screen_x, screen_y = 0, 0
-            screen_w = user32.GetSystemMetrics(0)
-            screen_h = user32.GetSystemMetrics(1)
-        hwnd = user32.GetForegroundWindow()
+        pt = wintypes.POINT(int(x), int(y))
+        hmon = _user32.MonitorFromPoint(pt, 2)
+        mi = MONITORINFO()
+        mi.cbSize = ctypes.sizeof(MONITORINFO)
+        if hmon and _user32.GetMonitorInfoW(hmon, ctypes.byref(mi)):
+            rc = mi.rcMonitor
+            screen_x = rc.left
+            screen_y = rc.top
+            screen_w = rc.right - rc.left
+            screen_h = rc.bottom - rc.top
+        else:
+            screen_w = _user32.GetSystemMetrics(0)
+            screen_h = _user32.GetSystemMetrics(1)
+
+        hwnd = _user32.WindowFromPoint(pt)
         if hwnd:
-            length = user32.GetWindowTextLengthW(hwnd)
+            root = _user32.GetAncestor(hwnd, 2)
+            if root:
+                hwnd = root
+        if not hwnd:
+            hwnd = _user32.GetForegroundWindow()
+
+        if hwnd:
+            length = _user32.GetWindowTextLengthW(hwnd)
             if length > 0:
                 buf = ctypes.create_unicode_buffer(length + 1)
-                user32.GetWindowTextW(hwnd, buf, length + 1)
+                _user32.GetWindowTextW(hwnd, buf, length + 1)
                 win_title = buf.value
             rect = wintypes.RECT()
-            if user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+            got_rect = False
+            if _dwmapi is not None:
+                try:
+                    if _dwmapi.DwmGetWindowAttribute(hwnd, 9, ctypes.byref(rect), ctypes.sizeof(rect)) == 0:
+                        got_rect = True
+                except Exception:
+                    pass
+            if not got_rect:
+                got_rect = bool(_user32.GetWindowRect(hwnd, ctypes.byref(rect)))
+            if got_rect:
                 win_x = rect.left
                 win_y = rect.top
                 win_w = rect.right - rect.left
@@ -422,14 +476,14 @@ def on_click(x, y, button, pressed):
     if not pressed or not event_loop:
         return
 
-    now = time.time()
-    if now - last_click_time < 0.35:
-        return
-    last_click_time = now
-
-    screen_x, screen_y, screen_w, screen_h, win_title, win_x, win_y, win_w, win_h = get_screen_and_window_info()
+    screen_x, screen_y, screen_w, screen_h, win_title, win_x, win_y, win_w, win_h = get_screen_and_window_info(x, y)
     if "StepSnap" in win_title:
         return
+
+    now = time.time()
+    if now - last_click_time < 0.18:
+        return
+    last_click_time = now
 
     payload = {
         "type": "click",
@@ -625,6 +679,7 @@ async function handleHelperClick(msg) {
 
   const cx = Math.round(Math.max(0, Math.min(1, rx)) * captureVideo.videoWidth);
   const cy = Math.round(Math.max(0, Math.min(1, ry)) * captureVideo.videoHeight);
+  const frameDataUrl = grabFrameDataUrl(captureVideo);
 
   const num = getRealStepCount(currentProject) + 1;
   const winLabel = msg.winTitle ? msg.winTitle.split(' - ').pop().slice(0, 32) : '';
@@ -636,7 +691,7 @@ async function handleHelperClick(msg) {
     description: '',
     criticality: 'normal',
     callouts: [],
-    imageDataUrl: grabFrameDataUrl(captureVideo),
+    imageDataUrl: frameDataUrl,
     annotations: [
       {
         type: 'cursor',
@@ -1388,7 +1443,7 @@ $('shareScreenBtn').addEventListener('click', async () => {
   }
   try {
     mediaStream = await navigator.mediaDevices.getDisplayMedia({
-      video: { cursor: 'always' },
+      video: { cursor: getOptions().captureMode === 'mode3' ? 'never' : 'always' },
       audio: false
     });
     captureVideo.srcObject = mediaStream;
